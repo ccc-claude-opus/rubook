@@ -376,3 +376,103 @@ function renderMathMermaid(){
   }
 }
 window.addEventListener('load',renderMathMermaid);
+
+// live canvas：cell 用 rubook_live(obj)/rubookLive(obj) 推 frame，這裡接收繪製
+// 用法（cell 輸出的 HTML script 裡）：rubookLive('cv', function(ctx, d, cv){ ... })
+window.rubookLive = function(canvasId, draw){
+  var cv = document.getElementById(canvasId);
+  if(!cv) return;
+  if(cv._rubookWs) { try{cv._rubookWs.close();}catch(e){} }
+  var ws = new WebSocket('ws://' + location.host + '/ws');
+  cv._rubookWs = ws;
+  ws.onmessage = function(ev){
+    var d;
+    try{ d = JSON.parse(ev.data); }catch(e){ return; }
+    if(d && 'rubook_live' in d) draw(cv.getContext('2d'), d.rubook_live, cv);
+  };
+};
+
+// live canvas 雙向：把事件送回 cell（rubook_event / rubookEvent 接收）
+window.rubookSend = function(canvasId, obj){
+  var cv = canvasId ? document.getElementById(canvasId) : null;
+  var ws = (cv && cv._rubookWs) || window._rubookWs;
+  if(ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+};
+
+// 執行中即時輸出：串流 stdout 附加到目前 cell 的輸出區
+(function(){
+  var ws = new WebSocket('ws://' + location.host + '/ws');
+  window._rubookWs = ws;
+  ws.onmessage = function(ev){
+    var d;
+    try{ d = JSON.parse(ev.data); }catch(e){ return; }
+    if(!d || !('rubook_out' in d)) return;
+    var outs = document.querySelectorAll('#nb-main .out pre');
+    var pre = outs[outs.length - 1];
+    if(pre) pre.textContent += d.rubook_out + '\n';
+  };
+})();
+
+// 自動儲存：編輯後 2 秒 debounce 送 autosave（只存已開啟的 .ipynb）
+(function(){
+  var timer = null;
+  document.addEventListener('input', function(e){
+    if(!e.target.matches('textarea[id^=src-]')) return;
+    clearTimeout(timer);
+    timer = setTimeout(function(){
+      var form = document.querySelector('form');
+      if(!form) return;
+      var data = new URLSearchParams(new FormData(form));
+      data.set('action', 'autosave');
+      fetch('/api/action', {method: 'POST', body: data}).catch(function(){});
+    }, 2000);
+  });
+})();
+
+// 搜尋：輸入關鍵字捲到第一個符合的 cell 並標示
+window.nbSearch = function(q){
+  document.querySelectorAll('.cell').forEach(function(c){ c.style.outline = ''; });
+  if(!q) return;
+  var tas = document.querySelectorAll('textarea[id^=src-]');
+  for(var i = 0; i < tas.length; i++){
+    if(tas[i].value.indexOf(q) >= 0){
+      var cell = tas[i].closest('.cell');
+      cell.style.outline = '2px solid #f39c12';
+      cell.scrollIntoView({behavior: 'smooth', block: 'center'});
+      break;
+    }
+  }
+};
+
+// 快捷鍵：Shift+Enter 執行目前 cell、Ctrl/Cmd+S 儲存、Tab 縮排
+document.addEventListener('keydown', function(e){
+  var ta = e.target;
+  if((e.ctrlKey || e.metaKey) && e.key === 's'){
+    e.preventDefault();
+    var btn = document.querySelector('button[value=save]');
+    if(btn) btn.click();
+    return;
+  }
+  if(!ta.matches || !ta.matches('textarea[id^=src-]')) return;
+  if(e.shiftKey && e.key === 'Enter'){
+    e.preventDefault();
+    var id = ta.id.slice(4);
+    var run = document.querySelector('button[value="run:' + id + '"]');
+    if(run) run.click();
+  } else if(e.key === 'Tab'){
+    e.preventDefault();
+    var s = ta.selectionStart;
+    ta.setRangeText('  ', s, ta.selectionEnd, 'end');
+    ta.dispatchEvent(new Event('input', {bubbles: true}));
+  }
+});
+
+// stale 標記：編輯某格後，後面的 code cell 標記可能過時
+document.addEventListener('input', function(e){
+  if(!e.target.matches || !e.target.matches('textarea[id^=src-]')) return;
+  var cells = Array.prototype.slice.call(document.querySelectorAll('.cell'));
+  var idx = cells.indexOf(e.target.closest('.cell'));
+  cells.forEach(function(c, i){
+    if(i > idx && c.querySelector('textarea[id^=src-]')) c.style.opacity = '0.55';
+  });
+});
