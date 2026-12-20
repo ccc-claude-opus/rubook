@@ -1,0 +1,14 @@
+# rupm install docker:rubook 或 docker compose up -d --build
+# 注意：rubook 會執行筆記本裡的程式碼，只在本機/信任網路使用，不要公開到網際網路
+services:
+  rubook:
+    build: .
+    image: rubook:latest
+    ports:
+      - "127.0.0.1:8766:8766"
+    volumes:
+      - rubook-notebooks:/srv/examples
+    restart: unless-stopped
+
+volumes:
+  rubook-notebooks:

@@ -1149,17 +1149,19 @@ static RUBOOK_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16:
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut port = 8766u16;
+    let mut host = "127.0.0.1".to_string();
     let mut file: Option<String> = None;
     let mut lang = "lean".to_string();
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--port" => { i += 1; port = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(8766); }
+            "--host" => { i += 1; host = args.get(i).cloned().unwrap_or(host); }
             "--file" => { i += 1; file = args.get(i).cloned(); }
             "--lang" => { i += 1; lang = args.get(i).cloned().unwrap_or(lang); }
             "--help" | "-h" => {
                 println!("rubook — 多語言 ipynb 執行環境（Lean/Python/Rust/JavaScript）\n\
-                          用法：rubook [--port 8766] [--file notebook.ipynb|資料夾] [--lang lean|python|rust|javascript]\n\
+                          用法：rubook [--host 127.0.0.1] [--port 8766] [--file notebook.ipynb|資料夾] [--lang lean|python|rust|javascript]\n\
                           安裝：rupm install rust:ccc-claude-opus/rubook --bin");
                 return;
             }
@@ -1184,8 +1186,8 @@ fn main() {
     };
     RUBOOK_PORT.store(port, std::sync::atomic::Ordering::Relaxed);
     let state = Arc::new(Mutex::new(State { doc, path, repls: HashMap::new(), browse }));
-    let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind failed");
-    println!("rubook: http://127.0.0.1:{port}/");
+    let listener = TcpListener::bind((host.as_str(), port)).expect("bind failed");
+    println!("rubook: http://{host}:{port}/");
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
         let state = state.clone();
