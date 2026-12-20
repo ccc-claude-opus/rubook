@@ -11,8 +11,8 @@ code{background:#f3f4f6;padding:2px 6px;border-radius:4px}pre{background:#111827
 <p>多語言 ipynb 執行環境：Lean / Python / Rust / JavaScript，leanbook 的通用版。
 Rust 寫本機伺服器與 kernel 管理，這個站是 rucloud / Cloudflare Worker 版前端。</p>
 <h2>安裝（一律 rupm）</h2>
-<pre>rupm install rust:ccc-claude-opus/rubook
-rubook --lang python
+<pre>rupm install rust:ccc-claude-opus/rubook --bin
+rubook --file examples
 # 瀏覽器開 http://127.0.0.1:8766/</pre>
 <p>Lean 模組全域註冊：<code>rupm install lean:leanai --lib RStat</code>，
 rubook 自動查 <code>rupm lean-path</code>，任何目錄可 import。</p>
