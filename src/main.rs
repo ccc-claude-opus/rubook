@@ -1211,6 +1211,10 @@ fn main() {
                     }
                 }
             }
+            if path == "/health" {
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+                return;
+            }
             if path == "/ws" && !ws_key.is_empty() {
                 ws_handle(stream, &mut reader, &ws_key);
                 return;
