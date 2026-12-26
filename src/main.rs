@@ -579,7 +579,8 @@ fn exec_lean(cells: &[Cell], upto: usize) -> (String, String) {
     }
     cell_src.push_str(&import_src);
     cell_src.push_str(last.first().map(|s| s.as_str()).unwrap_or(""));
-    if !cell_src.contains("def main") {
+    // 前綴已 import 進來：任一 lean cell 有 def main 就不要再加（會重複宣告）
+    if !bodies.iter().any(|b| b.contains("def main")) {
         cell_src.push_str("\ndef main : IO Unit := pure ()\n");
     }
     let file = dir.join("cell.lean");
