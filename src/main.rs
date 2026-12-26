@@ -594,14 +594,19 @@ fn exec_lean(cells: &[Cell], upto: usize) -> (String, String) {
     run_cmd("lean", &["--run", file.to_str().unwrap()], &envs)
 }
 
-/// Lee：累積 lee cell 成一個檔案，lee run（VM 執行，#eval 與 main 都會跑）
+/// Lee：累積 lee cell 成一個檔案，lee run --eval-from 只跑當前格的 #eval
+/// （lee 2.5+；之前的宣告照常檢查可用，輸出不累積）
 fn exec_lee(cells: &[Cell], upto: usize) -> (String, String) {
     let mut src = String::new();
-    for c in cells.iter().take(upto + 1) {
+    let mut eval_from = 1usize;
+    for (i, c) in cells.iter().take(upto + 1).enumerate() {
         if c.kind != "code" || c.lang != "lee" || c.source.starts_with("-- rubook: noexec") { continue; }
         let body = if c.source.trim_start().starts_with("%%") {
             c.source.lines().skip(1).collect::<Vec<_>>().join("\n")
         } else { c.source.clone() };
+        if i == upto {
+            eval_from = src.lines().count() + 1;
+        }
         src.push_str(&body);
         src.push_str("\n\n");
     }
@@ -609,7 +614,7 @@ fn exec_lee(cells: &[Cell], upto: usize) -> (String, String) {
     let _ = std::fs::create_dir_all(&dir);
     let file = dir.join("cell.lee");
     let _ = std::fs::write(&file, &src);
-    run_cmd("lee", &["run", file.to_str().unwrap()], &[])
+    run_cmd("lee", &["run", "--eval-from", &eval_from.to_string(), file.to_str().unwrap()], &[])
 }
 
 /// Rust：累積 cell，頂層項目在外、敘述包進 main，rustc 編譯執行
