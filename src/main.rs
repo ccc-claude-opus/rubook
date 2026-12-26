@@ -405,7 +405,7 @@ while True:
 "#),
         "javascript" => ("node", r#"
 const vm = require('vm');
-const ctx = vm.createContext({console, rubookLive: (obj) => {
+const ctx = vm.createContext({console, setTimeout, clearTimeout, rubookLive: (obj) => {
   process.stdout.write('RUBOOK_LIVE:' + JSON.stringify(obj) + '\n');
 }, rubookEvent: async (wait = 30) => {
   const port = process.env.RUBOOK_PORT || '8766';
@@ -425,9 +425,12 @@ process.stdin.on('data', d => {
     const src = buf.slice(nl + 1, nl + 1 + n);
     buf = buf.slice(nl + 1 + n);
     let err = '';
-    try { vm.runInContext(src, ctx); }
-    catch (e) { err = String(e && e.stack || e); }
-    process.stdout.write('\x00ERR\x00' + err + '\x00END\x00\n');
+    let done = () => process.stdout.write('\x00ERR\x00' + err + '\x00END\x00\n');
+    try {
+      const r = vm.runInContext(src, ctx);
+      if (r && typeof r.then === 'function') r.then(done, e => { err = String(e && e.stack || e); done(); });
+      else done();
+    } catch (e) { err = String(e && e.stack || e); done(); }
   }
 });
 "#),
@@ -621,7 +624,10 @@ fn exec_rust(cells: &[Cell], upto: usize) -> (String, String) {
             continue;
         }
         for chunk in c.source.split("\n\n") {
-            let t = chunk.trim_start();
+            // 跳過 //@ 解說註解行再判斷是不是頂層項目
+            let t = chunk.lines().map(|l| l.trim_start())
+                .find(|l| !l.starts_with("//"))
+                .unwrap_or("");
             let is_item = ["fn ", "struct ", "enum ", "impl ", "use ", "const ",
                            "static ", "type ", "trait ", "mod ", "#["]
                 .iter().any(|p| t.starts_with(p));
