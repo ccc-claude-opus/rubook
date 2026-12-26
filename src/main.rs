@@ -14,7 +14,7 @@ use std::time::Instant;
 struct Cell {
     id: u64,
     kind: String, // code | markdown
-    lang: String, // lean | python | rust | javascript（per-cell，可混合）
+    lang: String, // lean | python | rust | javascript | lee（per-cell，可混合）
     source: String,
     out: String,
     err: String,
@@ -35,6 +35,8 @@ fn demo_doc(lang: &str) -> Doc {
             "#@ 定義平方函數\ndef square(x):\n    return x * x\n\n#@ 印出結果\nprint(square(7))".into()),
         "javascript" => ("# rubook JavaScript 範例".into(),
             "//@ 定義平方函數\nconst square = x => x * x;\n//@ 印出結果\nconsole.log(square(7));".into()),
+        "lee" => ("# rubook Lee 範例\n\n點程式碼區塊看整段解說，▶ 執行。".into(),
+            "--@ 定義平方函數\ndef square (x : Nat) : Nat := x * x\n\n--@ 計算結果\n#eval square 7".into()),
         "rust" => ("# rubook Rust 範例".into(),
             "//@ 定義平方函數\nfn square(x: i64) -> i64 { x * x }\n//@ 印出結果\nprintln!(\"{}\", square(7));".into()),
         _ => ("# rubook Lean 範例".into(),
@@ -588,6 +590,24 @@ fn exec_lean(cells: &[Cell], upto: usize) -> (String, String) {
     run_cmd("lean", &["--run", file.to_str().unwrap()], &envs)
 }
 
+/// Lee：累積 lee cell 成一個檔案，lee run（VM 執行，#eval 與 main 都會跑）
+fn exec_lee(cells: &[Cell], upto: usize) -> (String, String) {
+    let mut src = String::new();
+    for c in cells.iter().take(upto + 1) {
+        if c.kind != "code" || c.lang != "lee" || c.source.starts_with("-- rubook: noexec") { continue; }
+        let body = if c.source.trim_start().starts_with("%%") {
+            c.source.lines().skip(1).collect::<Vec<_>>().join("\n")
+        } else { c.source.clone() };
+        src.push_str(&body);
+        src.push_str("\n\n");
+    }
+    let dir = std::env::temp_dir().join("rubook-lee");
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("cell.lee");
+    let _ = std::fs::write(&file, &src);
+    run_cmd("lee", &["run", file.to_str().unwrap()], &[])
+}
+
 /// Rust：累積 cell，頂層項目在外、敘述包進 main，rustc 編譯執行
 fn exec_rust(cells: &[Cell], upto: usize) -> (String, String) {
     let mut items = String::new();
@@ -634,7 +654,7 @@ fn exec_cell(st: &mut State, idx: usize) -> (String, String) {
     let first = st.doc.cells[idx].source.lines().next().unwrap_or("").trim().to_string();
     if let Some(m) = first.strip_prefix("%%") {
         let m = m.trim();
-        if ["lean","python","rust","javascript"].contains(&m) {
+        if ["lean","python","rust","javascript","lee"].contains(&m) {
             st.doc.cells[idx].lang = m.to_string();
         }
     }
@@ -656,6 +676,7 @@ fn exec_cell(st: &mut State, idx: usize) -> (String, String) {
             }
         }
         "rust" => exec_rust(&st.doc.cells, idx),
+        "lee" => exec_lee(&st.doc.cells, idx),
         _ => exec_lean(&st.doc.cells, idx),
     };
     // Lean/Rust：輸出裡的 RUBOOK_LIVE:<json> 行轉發給 canvas，不留在輸出區
@@ -801,7 +822,7 @@ fn render_page(st: &State, msg: &str) -> String {
             c.count.map(|n| format!(" [{n}]")).unwrap_or_default()
                 + &c.ms.map(|ms| format!(" {ms}ms {}", if c.err.is_empty() { "✓" } else { "✗" })).unwrap_or_default(),
             if c.kind == "code" {
-                let opts = ["lean", "python", "rust", "javascript"].iter().map(|l| {
+                let opts = ["lean", "python", "rust", "javascript", "lee"].iter().map(|l| {
                     format!("<option value=\"{l}\"{}>{l}</option>",
                             if *l == c.lang { " selected" } else { "" })
                 }).collect::<String>();
@@ -1161,7 +1182,7 @@ fn main() {
             "--lang" => { i += 1; lang = args.get(i).cloned().unwrap_or(lang); }
             "--help" | "-h" => {
                 println!("rubook — 多語言 ipynb 執行環境（Lean/Python/Rust/JavaScript）\n\
-                          用法：rubook [--host 127.0.0.1] [--port 8766] [--file notebook.ipynb|資料夾] [--lang lean|python|rust|javascript]\n\
+                          用法：rubook [--host 127.0.0.1] [--port 8766] [--file notebook.ipynb|資料夾] [--lang lean|python|rust|javascript|lee]\n\
                           安裝：rupm install rust:ccc-claude-opus/rubook --bin");
                 return;
             }
